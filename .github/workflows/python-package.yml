@@ -26,17 +26,15 @@ jobs:
       with:
         python-version: ${{ matrix.python-version }}
 
-    - name: Setup vcpkg
-      uses: lukka/run-vcpkg@v11
-      env:
-        VCPKG_BINARY_SOURCES: default,readwrite
-
     - name: Restore vcpkg cache
       uses: actions/cache/restore@v6
       with:
-        path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+        path: ~/.cache/vcpkg/archives
         key: vcpkg-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('vcpkg.json') }}
         restore-keys: vcpkg-${{ runner.os }}-${{ runner.arch }}-
+
+    - name: Set vcpkg toolchain
+      run: echo "CMAKE_TOOLCHAIN_FILE=$VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" >> "$GITHUB_ENV"
 
     - name: Install dependencies
       run: |
@@ -45,7 +43,6 @@ jobs:
 
     - name: Test with tox
       env:
-        CMAKE_TOOLCHAIN_FILE: '${{env.VCPKG_ROOT}}/scripts/buildsystems/vcpkg.cmake'
         VCPKG_BINARY_SOURCES: 'default,readwrite'
       run: |
         tox -e py${{ matrix.python-version }}
@@ -53,7 +50,7 @@ jobs:
     - name: Save vcpkg cache
       uses: actions/cache/save@v6
       with:
-        path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+        path: ~/.cache/vcpkg/archives
         key: vcpkg-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('vcpkg.json') }}
 
   pre-commit:
@@ -67,17 +64,15 @@ jobs:
         with:
           python-version: "3.13"
 
-      - name: Setup vcpkg
-        uses: lukka/run-vcpkg@v11
-        env:
-          VCPKG_BINARY_SOURCES: default,readwrite
-
       - name: Restore vcpkg cache
         uses: actions/cache/restore@v6
         with:
-          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+          path: ~/.cache/vcpkg/archives
           key: vcpkg-${{runner.os}}-${{runner.arch}}-${{ hashFiles('vcpkg.json') }}
           restore-keys: vcpkg-${{runner.os}}-${{runner.arch}}-
+
+      - name: Set vcpkg toolchain
+        run: echo "CMAKE_TOOLCHAIN_FILE=$VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" >> "$GITHUB_ENV"
 
       - name: Install dependencies
         run: |
@@ -86,7 +81,6 @@ jobs:
 
       - name: Run pre-commit
         env:
-          CMAKE_TOOLCHAIN_FILE: '${{env.VCPKG_ROOT}}/scripts/buildsystems/vcpkg.cmake'
           VCPKG_BINARY_SOURCES: 'default,readwrite'
         run: |
           tox -e pre-commit
@@ -94,7 +88,7 @@ jobs:
       - name: Save vcpkg cache
         uses: actions/cache/save@v6
         with:
-          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+          path: ~/.cache/vcpkg/archives
           key: vcpkg-${{runner.os}}-${{runner.arch}}-${{ hashFiles('vcpkg.json') }}
 
   build_wheels:
