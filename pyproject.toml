@@ -75,3 +75,6 @@ environment = { CMAKE_TOOLCHAIN_FILE = "/opt/vcpkg/scripts/buildsystems/vcpkg.cm
 
 [tool.cibuildwheel.macos]
 archs = ["auto"]
+
+[tool.cibuildwheel.windows]
+archs = ["auto64"]
