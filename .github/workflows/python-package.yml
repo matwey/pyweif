@@ -26,17 +26,15 @@ jobs:
       with:
         python-version: ${{ matrix.python-version }}
 
-    - name: Setup vcpkg
-      uses: lukka/run-vcpkg@v11
-      env:
-        VCPKG_BINARY_SOURCES: default,readwrite
-
     - name: Restore vcpkg cache
       uses: actions/cache/restore@v6
       with:
-        path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+        path: ~/.cache/vcpkg/archives
         key: vcpkg-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('vcpkg.json') }}
         restore-keys: vcpkg-${{ runner.os }}-${{ runner.arch }}-
+
+    - name: Set vcpkg toolchain
+      run: echo "CMAKE_TOOLCHAIN_FILE=$VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" >> "$GITHUB_ENV"
 
     - name: Install dependencies
       run: |
@@ -45,7 +43,6 @@ jobs:
 
     - name: Test with tox
       env:
-        CMAKE_TOOLCHAIN_FILE: '${{env.VCPKG_ROOT}}/scripts/buildsystems/vcpkg.cmake'
         VCPKG_BINARY_SOURCES: 'default,readwrite'
       run: |
         tox -e py${{ matrix.python-version }}
@@ -53,7 +50,7 @@ jobs:
     - name: Save vcpkg cache
       uses: actions/cache/save@v6
       with:
-        path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+        path: ~/.cache/vcpkg/archives
         key: vcpkg-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('vcpkg.json') }}
 
   pre-commit:
@@ -67,17 +64,15 @@ jobs:
         with:
           python-version: "3.13"
 
-      - name: Setup vcpkg
-        uses: lukka/run-vcpkg@v11
-        env:
-          VCPKG_BINARY_SOURCES: default,readwrite
-
       - name: Restore vcpkg cache
         uses: actions/cache/restore@v6
         with:
-          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+          path: ~/.cache/vcpkg/archives
           key: vcpkg-${{runner.os}}-${{runner.arch}}-${{ hashFiles('vcpkg.json') }}
           restore-keys: vcpkg-${{runner.os}}-${{runner.arch}}-
+
+      - name: Set vcpkg toolchain
+        run: echo "CMAKE_TOOLCHAIN_FILE=$VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" >> "$GITHUB_ENV"
 
       - name: Install dependencies
         run: |
@@ -86,7 +81,6 @@ jobs:
 
       - name: Run pre-commit
         env:
-          CMAKE_TOOLCHAIN_FILE: '${{env.VCPKG_ROOT}}/scripts/buildsystems/vcpkg.cmake'
           VCPKG_BINARY_SOURCES: 'default,readwrite'
         run: |
           tox -e pre-commit
@@ -94,7 +88,7 @@ jobs:
       - name: Save vcpkg cache
         uses: actions/cache/save@v6
         with:
-          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+          path: ~/.cache/vcpkg/archives
           key: vcpkg-${{runner.os}}-${{runner.arch}}-${{ hashFiles('vcpkg.json') }}
 
   build_wheels:
@@ -141,6 +135,58 @@ jobs:
           name: artifact-wheels-${{ matrix.os }}-${{ strategy.job-index }}
           path: ./wheelhouse/*.whl
 
+  build_wheels_windows:
+    name: Build wheels on ${{ matrix.os }}
+    needs: [ build, pre-commit ]
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [windows-latest]
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set vcpkg binary cache path
+        run: |
+          New-Item -ItemType Directory -Force "$env:APPDATA\vcpkg\archives" | Out-Null
+          echo "VCPKG_DEFAULT_BINARY_CACHE=$env:APPDATA\vcpkg\archives" >> "$env:GITHUB_ENV"
+
+      - name: Set vcpkg toolchain
+        run: echo "CMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT\scripts\buildsystems\vcpkg.cmake" >> "$env:GITHUB_ENV"
+
+      - name: Restore vcpkg cache
+        id: restore-vcpkg-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+          key: vcpkg-wheels-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('vcpkg.json') }}
+          restore-keys: vcpkg-wheels-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Install vcpkg dependencies
+        env:
+          VCPKG_BINARY_SOURCES: 'default,readwrite'
+        run: vcpkg install
+
+      - name: Configure scikit-build to reuse the vcpkg installation
+        run: |
+          echo "SKBUILD_CMAKE_DEFINE=VCPKG_MANIFEST_MODE=OFF;VCPKG_INSTALLED_DIR=${{ github.workspace }}\vcpkg_installed\" >> "$env:GITHUB_ENV"
+          echo "${{ github.workspace }}\vcpkg_installed\x64-windows\bin" >> "$env:GITHUB_PATH"
+
+      - name: Build wheels
+        uses: pypa/cibuildwheel@v4.3.5
+
+      - name: Save vcpkg cache
+        if: steps.restore-vcpkg-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+          key: vcpkg-wheels-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('vcpkg.json') }}
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: artifact-wheels-${{ matrix.os }}-${{ strategy.job-index }}
+          path: ./wheelhouse/*.whl
+
   make_sdist:
     name: Make sdist
     runs-on: ubuntu-latest
@@ -156,7 +202,7 @@ jobs:
 
   publish:
     name: Publish source and wheels
-    needs: [ build_wheels, make_sdist ]
+    needs: [ build_wheels, build_wheels_windows, make_sdist ]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v8
