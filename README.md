@@ -1,4 +1,5 @@
 [![Python package](https://github.com/matwey/pyweif/actions/workflows/python-package.yml/badge.svg)](https://github.com/matwey/pyweif/actions/workflows/python-package.yml)
+[![PyPI](https://img.shields.io/pypi/v/pyweif.svg)](https://pypi.org/project/pyweif/)
 
 # pyweif
 
