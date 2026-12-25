@@ -59,7 +59,8 @@ markers = [
     "long: marks tests as long running (deselect with '-m \"not long\"')",
 ]
 addopts = [
-    "-m", "not long"
+    "-m", "not long",
+    "--benchmark-disable"
 ]
 
 [tool.cibuildwheel]
